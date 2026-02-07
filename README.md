@@ -1,4 +1,9 @@
-Project name: Capi
+<p align="center">
+  <img src="capi-logo.png" alt="Capi Logo" width="200" />
+</p>
+
+# Capi
+
 
 What is Capi?
 Capi is a local model runtime. It can run machine-learning models on the user’s own computer using Intel hardware acceleration (GPU, NPU or CPU). It offers a full CLI and a desktop interface. There is also a built-in chat window so users can interact with local models in a simple way. For developers or external tools, Capi exposes an OpenAI-compatible API.
