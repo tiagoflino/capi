@@ -18,17 +18,19 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:* https://huggingface.co"
     }
   },
   "bundle": {
     "active": true,
+    "externalBin": [
+      "bin/capi-server"
+    ],
     "targets": [
       "nsis",
       "msi",
       "deb",
-      "rpm",
-      "appimage"
+      "rpm"
     ],
     "icon": [
       "icons/32x32.png",
@@ -37,12 +39,8 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": [
-      "../../libs/openvino/runtime/bin/intel64/*.dll",
-      "../../libs/openvino/runtime/3rdparty/tbb/bin/*.dll",
-      "../../libs/openvino/runtime/bin/intel64/plugins.xml",
-      "../../libs/openvino/runtime/lib/intel64/*.so*",
-      "../../libs/openvino/runtime/3rdparty/tbb/lib/*.so*"
-    ]
+    "resources": {
+      "../../target/release/lib/*": "lib/"
+    }
   }
 }

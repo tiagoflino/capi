@@ -30,7 +30,7 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.0-dev \
+          sudo apt-get install -y libwebkit2gtk-4.1-dev \
             build-essential \
             curl \
             wget \
@@ -38,7 +38,8 @@ jobs:
             libssl-dev \
             libgtk-3-dev \
             libayatana-appindicator3-dev \
-            librsvg2-dev
+            librsvg2-dev \
+            libsoup-3.0-dev
 
       - name: Rust setup
         uses: dtolnay/rust-toolchain@stable
@@ -66,8 +67,9 @@ jobs:
       - name: Build (Linux)
         if: matrix.platform == 'linux'
         run: |
-          chmod +x scripts/build_linux.sh
-          ./scripts/build_linux.sh
+          make docker-build
+          make docker-run-bundle
+          sudo chown -R $(id -u):$(id -g) target/release
 
       - name: Prepare Artifcats
         shell: bash
@@ -79,7 +81,7 @@ jobs:
             find target/release/bundle/nsis -name "*.exe" -exec cp {} release_artifacts/ \;
             cp install.ps1 release_artifacts/
           elif [ "${{ matrix.platform }}" == "linux" ]; then
-            mv capi-linux-x64.tar.gz release_artifacts/
+            mv target/release/capi-linux-x64.tar.gz release_artifacts/
             # Copy Deb/Rpm
             find target/release/bundle/deb -name "*.deb" -exec cp {} release_artifacts/ \;
             find target/release/bundle/rpm -name "*.rpm" -exec cp {} release_artifacts/ \;

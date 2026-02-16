@@ -24,6 +24,9 @@ enum Commands {
     Run {
         /// Model ID or name
         model: String,
+        /// Device to run inference on (e.g., CPU, GPU)
+        #[arg(long, short)]
+        device: Option<String>,
     },
     /// Generate single response (non-interactive)
     Generate {
@@ -345,7 +348,7 @@ async fn main() -> Result<()> {
                 }
             }
         },
-        Commands::Run { model } => {
+        Commands::Run { model, device } => {
             use std::io::{self, Write};
             use crossterm::{
                 event::{self, Event, KeyCode, KeyEventKind},
@@ -377,12 +380,14 @@ async fn main() -> Result<()> {
             }
 
             let devices = capi_core::detect_devices()?;
-            let device = capi_core::select_best_device(&devices, &config.device_preference)
-                .unwrap_or_else(|| "CPU".to_string());
+            let selected_device = device.unwrap_or_else(|| {
+                capi_core::select_best_device(&devices, &config.device_preference)
+                    .unwrap_or_else(|| "CPU".to_string())
+            });
 
-            println!("Loading on device: {}...", device);
+            println!("Loading on device: {}...", selected_device);
 
-            let mut session = capi_core::InferenceSession::load(model_path, &device)?;
+            let mut session = capi_core::InferenceSession::load(model_path, &selected_device)?;
             session.start_chat()?;
 
             println!("Ready! Type your message (or /exit to quit, ESC to stop generation)\n");
@@ -518,14 +523,20 @@ async fn main() -> Result<()> {
                 return Ok(());
             }
 
-            let active_model = models.first().unwrap();
+            let active_model = match models.first() {
+                Some(m) => m,
+                None => {
+                    eprintln!("No models available");
+                    return Ok(());
+                }
+            };
             let model_path = std::path::Path::new(&active_model.path);
 
             let devices = capi_core::detect_devices()?;
             let device = capi_core::select_best_device(&devices, &config.device_preference)
                 .unwrap_or_else(|| "CPU".to_string());
 
-            let session = capi_core::InferenceSession::load(model_path, &device)?;
+            let mut session = capi_core::InferenceSession::load(model_path, &device)?;
             let output = session.generate(&prompt, 50)?;
 
             println!("{}", output);
@@ -554,7 +565,7 @@ async fn main() -> Result<()> {
                 .unwrap_or_else(|| "CPU".to_string());
 
             println!("Loading model on {}...", device);
-            let session = capi_core::InferenceSession::load(model_path, &device)?;
+            let mut session = capi_core::InferenceSession::load(model_path, &device)?;
 
             let test_prompts = vec![
                 "Hello, how are you?",
@@ -883,7 +894,7 @@ fn find_file_with_extension(dir: &std::path::Path, ext: &str) -> Result<Option<s
 fn format_timestamp(ts: i64) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
+        .unwrap_or_default()
         .as_secs() as i64;
 
     let diff = now - ts;

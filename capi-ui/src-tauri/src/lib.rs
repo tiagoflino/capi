@@ -1,7 +1,9 @@
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::Stdio;
+use tauri_plugin_shell::ShellExt;
+use tauri_plugin_shell::process::CommandChild;
 use std::sync::{Arc, Mutex};
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 use serde::Serialize;
 
 struct AppData {
@@ -13,16 +15,26 @@ struct AppData {
 }
 
 struct ServerState {
-    process: Arc<Mutex<Option<Child>>>,
+    process: Arc<Mutex<Option<CommandChild>>>,
 }
 
 #[tauri::command]
-async fn start_server(state: State<'_, ServerState>) -> Result<(), String> {
-    let server_exe = get_server_executable_path();
+async fn start_server(app: tauri::AppHandle, state: State<'_, ServerState>) -> Result<(), String> {
+    let resource_dir = app.path().resource_dir()
+        .map_err(|e| format!("Failed to get resource dir: {}", e))?;
+    let lib_dir = resource_dir.join("lib");
 
-    let child = Command::new(server_exe)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+    let mut lib_path = lib_dir.to_string_lossy().to_string();
+    if let Ok(existing) = std::env::var("LD_LIBRARY_PATH") {
+        if !existing.is_empty() {
+            lib_path = format!("{}:{}", lib_path, existing);
+        }
+    }
+
+    let (mut _rx, child) = app.shell()
+        .sidecar("capi-server")
+        .map_err(|e| e.to_string())?
+        .env("LD_LIBRARY_PATH", &lib_path)
         .spawn()
         .map_err(|e| e.to_string())?;
 
@@ -38,7 +50,7 @@ async fn stop_server(state: State<'_, ServerState>) -> Result<(), String> {
     let mut process = state.process.lock()
         .map_err(|_| "Failed to lock process")?;
 
-    if let Some(mut child) = process.take() {
+    if let Some(child) = process.take() {
         child.kill().map_err(|e| e.to_string())?;
     }
 
@@ -58,10 +70,7 @@ async fn get_server_status(state: State<'_, ServerState>) -> Result<ServerStatus
     let process = state.process.lock()
         .map_err(|_| "Failed to lock process")?;
 
-    let running = process.as_ref()
-        .and_then(|c| c.id().try_into().ok())
-        .map(|_: u32| true)
-        .unwrap_or(false);
+    let running = process.is_some();
 
     let config = capi_core::Config::load()
         .map_err(|e| e.to_string())?;
@@ -288,20 +297,15 @@ async fn load_model_direct(
         .unwrap_or_else(|| "CPU".to_string());
 
     let model_path = std::path::Path::new(&model.path);
-    println!("Loading model {} from {:?} on device {}", model_id, model_path, device);
 
     let mut session = capi_core::InferenceSession::load_with_lock(model_path, &device, &model_id)
         .map_err(|e| {
-            println!("Error loading model into session: {}", e);
             e.to_string()
         })?;
 
-    println!("Starting chat for session...");
     session.start_chat().map_err(|e| {
-        println!("Error starting chat: {}", e);
         e.to_string()
     })?;
-    println!("Model {} successfully loaded", model_id);
 
     let mut sessions = state.sessions.lock()
         .map_err(|_| "Failed to acquire sessions lock".to_string())?;
@@ -350,7 +354,7 @@ async fn create_chat_session(state: State<'_, AppData>, model_id: String, title:
     let id = uuid::Uuid::new_v4().to_string();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
+        .unwrap_or_default()
         .as_secs() as i64;
         
     let session = capi_core::db::ChatSession {
@@ -419,7 +423,7 @@ async fn chat_direct(
     if let Some(sid) = session_id {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
+            .unwrap_or_default()
             .as_secs() as i64;
 
         let user_msg = capi_core::db::ChatMessage {
@@ -552,27 +556,10 @@ fn get_cpu_usage() -> f32 {
     0.0
 }
 
-fn get_server_executable_path() -> PathBuf {
-    let exe_dir = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_path_buf();
-
-    #[cfg(windows)]
-    return exe_dir.join("capi-server.exe");
-
-    #[cfg(not(windows))]
-    exe_dir.join("capi-server")
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let config = capi_core::Config::load().expect("Failed to load config");
-    let db = Arc::new(
-        capi_core::Database::open(config.database_path())
-            .expect("Failed to open database")
-    );
+    let db = Arc::new(capi_core::Database::open(config.database_path()).expect("Failed to open database"));
 
     let registry = Arc::new(capi_core::Registry::new(db.clone()));
     let downloader = capi_core::Downloader::new();
@@ -591,6 +578,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_shell::init())
         .manage(app_data)
         .manage(server_state)
         .invoke_handler(tauri::generate_handler![

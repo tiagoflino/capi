@@ -9,13 +9,18 @@ pub struct GenerationConfig {
     inner: UniquePtr<ffi::GenerationConfigWrapper>,
 }
 
+// SAFETY: GenerationConfig wraps a UniquePtr to a C++ GenerationConfigWrapper.
+// The wrapper only contains POD configuration values (max_tokens, temperature, top_p, etc.)
+// and does not perform any operations that would cause data races. The config is copied
+// into the pipeline before generation, so concurrent reads are safe.
 unsafe impl Send for GenerationConfig {}
 unsafe impl Sync for GenerationConfig {}
 
 impl GenerationConfig {
     /// Create a new GenerationConfig with default settings.
     pub fn new() -> Result<Self> {
-        let inner = ffi::create_generation_config();
+        let inner = ffi::create_generation_config()
+            .map_err(|e| crate::inference::genai::GenAIError::General(e.to_string()))?;
         Ok(Self { inner })
     }
 

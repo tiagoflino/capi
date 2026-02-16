@@ -15,6 +15,9 @@ pub struct LLMPipeline {
     inner: UniquePtr<ffi::LLMPipelineWrapper>,
 }
 
+// SAFETY: The underlying C++ LLMPipeline is thread-safe for inference operations.
+// OpenVINO GenAI pipelines are designed to be used concurrently, with internal
+// synchronization handling concurrent access to model resources.
 unsafe impl Send for LLMPipeline {}
 unsafe impl Sync for LLMPipeline {}
 
@@ -25,12 +28,9 @@ impl LLMPipeline {
     /// * `model_path` - Path to the model directory
     /// * `device` - Device to use (e.g., "CPU", "GPU", "NPU")
     pub fn new(model_path: &str, device: &str) -> Result<Self> {
-        let inner = ffi::create_pipeline(model_path, device);
+        let inner = ffi::create_pipeline(model_path, device)
+            .map_err(|e| GenAIError::General(e.to_string()))?;
         
-        if inner.is_null() {
-            return Err(GenAIError::PipelineCreation);
-        }
-
         Ok(Self { inner })
     }
 

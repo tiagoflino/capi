@@ -6,7 +6,7 @@ authors.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "capi"
+name = "capi-engine"
 path = "src/main.rs"
 
 [dependencies]

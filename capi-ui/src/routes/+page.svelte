@@ -4,6 +4,7 @@
   import { onMount, tick } from 'svelte';
   import { selectedModel, currentSessionId, isGenerating, inferenceMetrics, triggerNewChat } from '$lib/stores/app';
   import { marked } from 'marked';
+  import DOMPurify from 'dompurify';
 
   // Local state for chat
   let messages = $state<any[]>([]);
@@ -170,7 +171,7 @@
                  {/if}
               </div>
               <div class="markdown-body">
-                {@html marked.parse(msg.content)}
+                {@html DOMPurify.sanitize(marked.parse(msg.content) as string)}
               </div>
             </div>
           </div>
@@ -223,7 +224,7 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: #fdfcfb;
+    background: #ffffff;
     position: relative;
     overflow: hidden;
   }
@@ -313,7 +314,7 @@
     left: 0;
     right: 0;
     padding: 32px 24px;
-    background: linear-gradient(to top, #fdfcfb 70%, transparent);
+    background: linear-gradient(to top, #ffffff 70%, transparent);
     display: flex;
     justify-content: center;
   }
